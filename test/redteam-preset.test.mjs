@@ -1,8 +1,10 @@
 import { describe, it, beforeEach, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
+import { execFileSync, spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import {
   apply,
   findDeprecatedCompositionKeys,
@@ -18,6 +20,24 @@ import { readCompositionRows, readPresetDefinition } from '../lib/redteam/preset
 const BUNDLED_PRESET_DIR = packagePaths().presetDir
 const BUNDLED_YML = readFileSync(join(BUNDLED_PRESET_DIR, 'agent.cordis.yml'), 'utf8')
 const BUNDLED_PRESET_META = readFileSync(join(BUNDLED_PRESET_DIR, 'preset.yml'), 'utf8')
+const BUNDLED_ANCHOR_GATE = readFileSync(join(BUNDLED_PRESET_DIR, 'anchor-gate.mjs'), 'utf8')
+
+const HAS_RUBY_PSYCH = spawnSync('ruby', ['-rpsych', '-e', 'Psych.load_stream("[]")'], {
+  stdio: 'ignore',
+}).status === 0
+
+function assertValidYamlWithPsych(filePath) {
+  if (!HAS_RUBY_PSYCH) return
+  try {
+    execFileSync('ruby', ['-rpsych', '-e', 'Psych.load_stream(File.read(ARGV[0], encoding: "BOM|UTF-8"))', filePath], {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+    })
+  } catch (error) {
+    const detail = error && error.stderr ? String(error.stderr).trim() : String(error)
+    assert.fail(`Psych.load_stream failed for ${filePath}: ${detail}`)
+  }
+}
 
 function findRowById(rows, id) {
   for (const row of rows) {
@@ -711,6 +731,50 @@ describe('stripSubagentToolFilter', () => {
     ])
     assert.deepEqual(stripSubagentToolFilter(res.text), { text: res.text, changed: false })
   })
+
+  it('strips toolFilter while preserving custom flow maps on other rows and sibling flow maps in tool-subagent config', () => {
+    const input = [
+      '- { id: custom-flow-row, name: my-custom-plugin, config: { custom: true } }',
+      '- id: custom-block-row',
+      '  name: my-other-plugin',
+      '  config: {custom: true}',
+      '- id: delegation',
+      '  name: cordis:group',
+      '  group: true',
+      '  isolate: { workflowEngine: true }',
+      '  config:',
+      '    - id: tool-subagent',
+      "      name: '@deepseek-ai/dsh-tool-subagent'",
+      '      config:',
+      '        extra: {custom: true}',
+      '        nestedFlow: {',
+      '        toolFilter: { deny: [keep-inside-flow] },',
+      '        nested: { flag: true }',
+      '        }',
+      '        toolFilter:',
+      '          deny:',
+      '            - workflow',
+      '            - ralph',
+      '        maxDepth: 1',
+      '    - id: workflow-ptc',
+      "      name: '@deepseek-ai/dsh-workflow-ptc'",
+      '',
+    ].join('\n')
+
+    const res = stripSubagentToolFilter(input)
+    assert.equal(res.changed, true)
+    assert.ok(res.text.includes('- { id: custom-flow-row, name: my-custom-plugin, config: { custom: true } }'))
+    assert.ok(res.text.includes('  config: {custom: true}'))
+    assert.ok(res.text.includes('  isolate: { workflowEngine: true }'))
+    assert.ok(res.text.includes('        extra: {custom: true}'))
+    assert.ok(res.text.includes('        toolFilter: { deny: [keep-inside-flow] },'))
+    assert.ok(res.text.includes('        nested: { flag: true }'))
+    assert.ok(res.text.includes('        maxDepth: 1'))
+    assert.ok(!res.text.includes('        toolFilter:\n'))
+    assert.ok(!res.text.includes('- workflow'))
+    assert.ok(!res.text.includes('- ralph'))
+    assert.deepEqual(stripSubagentToolFilter(res.text), { text: res.text, changed: false })
+  })
 })
 
 describe('findDeprecatedCompositionKeys', () => {
@@ -804,7 +868,7 @@ describe('needsCompositionRepair', () => {
     assert.equal(needsCompositionRepair(reorderedDoubleQuoted), false)
   })
 
-  it('returns true when missing, workflow-ptc missing, worker-thread spawn enabled, or unparseable', () => {
+  it('returns true when missing, workflow-ptc missing, worker-thread spawn enabled, or tab-indented', () => {
     assert.equal(needsCompositionRepair(join(sandbox.root, 'does-not-exist.yml')), true)
 
     const noPtc = writeTempYml('no-ptc.yml', [
@@ -843,6 +907,148 @@ describe('needsCompositionRepair', () => {
 
     const brokenYaml = writeTempYml('broken.yml', '- id: bad\n\tname: tabs-not-allowed\n')
     assert.equal(needsCompositionRepair(brokenYaml), true)
+  })
+
+  it('returns false on valid user presets containing custom flow maps (inline, multi-line, isolate, sibling, flow rows)', () => {
+    const withCustomRowFlowMap = writeTempYml(
+      'custom-row-flow.yml',
+      `${injectLegacyToolFilter(BUNDLED_YML)}\n- id: custom-plugin\n  name: my-custom-plugin\n  config: {custom: true}\n`,
+    )
+    assert.equal(needsCompositionRepair(withCustomRowFlowMap), false)
+
+    const withMultilineFlowMap = writeTempYml(
+      'multiline-flow.yml',
+      `${injectLegacyToolFilter(BUNDLED_YML)}\n- id: custom-multiline\n  name: my-custom-plugin\n  config: {\n    custom: true,\n    nested: { flag: true }\n  }\n`,
+    )
+    assert.equal(needsCompositionRepair(withMultilineFlowMap), false)
+
+    const withIsolateFlowMap = writeTempYml(
+      'isolate-flow.yml',
+      injectLegacyToolFilter(BUNDLED_YML).replace(
+        '  isolate:\n    workflowEngine: true\n',
+        '  isolate: { workflowEngine: true }\n',
+      ),
+    )
+    assert.equal(needsCompositionRepair(withIsolateFlowMap), false)
+
+    const withSubagentSiblingFlowMap = writeTempYml(
+      'subagent-sibling-flow.yml',
+      injectLegacyToolFilter(BUNDLED_YML).replace(
+        '        maxDepth: 1\n',
+        '        extra: {custom: true}\n        maxDepth: 1\n',
+      ),
+    )
+    assert.equal(needsCompositionRepair(withSubagentSiblingFlowMap), false)
+
+    const withFlowPluginRow = writeTempYml(
+      'flow-plugin-row.yml',
+      `${injectLegacyToolFilter(BUNDLED_YML)}\n- { id: custom-flow-row, name: my-custom-plugin, config: { custom: true } }\n`,
+    )
+    assert.equal(needsCompositionRepair(withFlowPluginRow), false)
+
+    const bomCrlfWithFlowAndBlockScalarTab = writeTempYml(
+      'bom-crlf-flow.yml',
+      '\uFEFF' + [
+        '- id: persona',
+        "  name: '@deepseek-ai/dsh-persona'",
+        '  config:',
+        '    prefix: |',
+        '      line with\ttab inside block scalar',
+        '- id: custom',
+        '  name: my-custom-plugin',
+        '  config: {custom: true}',
+        '- id: workflow-ptc',
+        "  name: '@deepseek-ai/dsh-workflow-ptc'",
+        '',
+      ].join('\r\n'),
+    )
+    assert.equal(needsCompositionRepair(bomCrlfWithFlowAndBlockScalarTab), false)
+  })
+
+  it('conservatively returns false on anchors, tags, aliases, merge keys, explicit keys, doc markers, and top-level flow sequences', () => {
+    const dashAnchor = writeTempYml('dash-anchor.yml', '- &ptc\n  id: workflow-ptc\n  name: custom-plugin\n')
+    assert.equal(needsCompositionRepair(dashAnchor), false)
+
+    const scalarAnchor = writeTempYml('scalar-anchor.yml', '- id: &ptc workflow-ptc\n  name: custom-plugin\n')
+    assert.equal(needsCompositionRepair(scalarAnchor), false)
+
+    const strTag = writeTempYml('str-tag.yml', '- id: !!str workflow-ptc\n  name: custom-plugin\n')
+    assert.equal(needsCompositionRepair(strTag), false)
+
+    const aliasRow = writeTempYml('alias-row.yml', '- *ptc\n')
+    assert.equal(needsCompositionRepair(aliasRow), false)
+
+    const mergeKey = writeTempYml('merge-key.yml', '- <<: *base\n  name: custom-plugin\n')
+    assert.equal(needsCompositionRepair(mergeKey), false)
+
+    const explicitKey = writeTempYml('explicit-key.yml', '- ? id\n  : workflow-ptc\n  name: custom-plugin\n')
+    assert.equal(needsCompositionRepair(explicitKey), false)
+
+    const docMarker = writeTempYml('doc-marker.yml', '---\n- id: workflow-ptc\n  name: custom-plugin\n')
+    assert.equal(needsCompositionRepair(docMarker), false)
+
+    const topLevelFlowSeq = writeTempYml('top-flow-seq.yml', '[{ id: workflow-ptc, name: custom-plugin }]\n')
+    assert.equal(needsCompositionRepair(topLevelFlowSeq), false)
+
+    const flowWithTabErrorText = writeTempYml(
+      'flow-tab-text.yml',
+      '- id: workflow-ptc\n  name: custom-plugin\n  config: { note: "tabs must not be used for indentation" }\n',
+    )
+    assert.equal(needsCompositionRepair(flowWithTabErrorText), false)
+
+    // Unreadable existing path (e.g. EISDIR / EACCES) conservatively returns false
+    assert.equal(needsCompositionRepair(sandbox.root), false)
+  })
+
+  it('returns true for empty/comment-only files, tabs even with workflow-ptc, ptc only in comments/block scalars, and quoted-string disabled worker-thread', () => {
+    const emptyFile = writeTempYml('empty.yml', '')
+    assert.equal(needsCompositionRepair(emptyFile), true)
+
+    const commentOnly = writeTempYml('comment-only.yml', '# empty preset\n\n')
+    assert.equal(needsCompositionRepair(commentOnly), true)
+
+    const bomCommentOnly = writeTempYml('bom-comment-only.yml', '\uFEFF# comment only\r\n')
+    assert.equal(needsCompositionRepair(bomCommentOnly), true)
+
+    const tabEvenWithPtc = writeTempYml('tab-with-ptc.yml', [
+      '- id: workflow-ptc',
+      "\tname: '@deepseek-ai/dsh-workflow-ptc'",
+      '',
+    ].join('\n'))
+    assert.equal(needsCompositionRepair(tabEvenWithPtc), true)
+
+    const ptcOnlyInComment = writeTempYml('ptc-comment.yml', [
+      '# - id: workflow-ptc',
+      '- id: tool-subagent',
+      "  name: '@deepseek-ai/dsh-tool-subagent'",
+      '  # id: workflow-ptc',
+      '',
+    ].join('\n'))
+    assert.equal(needsCompositionRepair(ptcOnlyInComment), true)
+
+    const ptcOnlyInBlockScalar = writeTempYml('ptc-block-scalar.yml', [
+      '- id: persona',
+      "  name: '@deepseek-ai/dsh-persona'",
+      '  config:',
+      '    prefix: |',
+      '      - id: workflow-ptc',
+      "        name: '@deepseek-ai/dsh-workflow-ptc'",
+      '      id: workflow-ptc',
+      '',
+    ].join('\n'))
+    assert.equal(needsCompositionRepair(ptcOnlyInBlockScalar), true)
+
+    const wtQuotedDisabledString = writeTempYml('wt-quoted-disabled.yml', [
+      '- id: workflow-worker-thread',
+      "  name: '@deepseek-ai/dsh-workflow-worker-thread'",
+      "  disabled: 'true'",
+      '  config:',
+      '    provider: spawn',
+      '- id: workflow-ptc',
+      "  name: '@deepseek-ai/dsh-workflow-ptc'",
+      '',
+    ].join('\n'))
+    assert.equal(needsCompositionRepair(wtQuotedDisabledString), true)
   })
 })
 
@@ -981,6 +1187,440 @@ describe('installPreset', () => {
       Date.now = origNow
     }
   })
+
+  it('force: false keeps top-level flow sequence byte-for-byte intact without anchor-gate injection or backup', () => {
+    const flowSeqYml = '[{id: workflow-ptc, name: custom-plugin}]\n'
+    const { dir, presetFile } = seedUserPreset(flowSeqYml)
+
+    assertValidYamlWithPsych(presetFile)
+    assert.equal(needsCompositionRepair(presetFile), false)
+
+    const res = installPreset({ force: false, log: () => {} })
+    assert.equal(res.action, 'kept')
+    assert.equal(res.repaired, undefined)
+    assert.deepEqual(backupFilesIn(dir), [])
+    assert.equal(existsSync(join(dir, 'anchor-gate.mjs')), false)
+    assert.equal(readFileSync(presetFile, 'utf8'), flowSeqYml)
+    assert.ok(!readFileSync(presetFile, 'utf8').includes('anchor-gate'))
+    assertValidYamlWithPsych(presetFile)
+  })
+
+  it('force: false keeps unsafe-to-inject valid YAML forms byte-for-byte intact with zero backups', () => {
+    const cases = [
+      ['indented-block-seq', '  - id: workflow-ptc\n    name: custom-plugin\n'],
+      ['doc-end-marker', '- id: workflow-ptc\n  name: custom-plugin\n...\n'],
+      ['doc-start-marker', '---\n- id: workflow-ptc\n  name: custom-plugin\n'],
+      ['multi-doc-stream', '---\n- id: workflow-ptc\n  name: custom-plugin\n---\n- id: second\n  name: other-plugin\n'],
+      ['standalone-flow-map', '- id: workflow-ptc\n  name: custom-plugin\n  config: {custom: true}\n'],
+      ['standalone-dash-anchor', '- &ptc\n  id: workflow-ptc\n  name: custom-plugin\n'],
+      ['standalone-scalar-anchor', '- id: &ptc workflow-ptc\n  name: custom-plugin\n'],
+      ['standalone-str-tag', '- id: !!str workflow-ptc\n  name: custom-plugin\n'],
+    ]
+
+    for (const [label, yml] of cases) {
+      const targetDir = join(userPresetRoot(), 'redteam')
+      rmSync(targetDir, { recursive: true, force: true })
+      const { dir, presetFile } = seedUserPreset(yml)
+
+      assertValidYamlWithPsych(presetFile)
+      assert.equal(needsCompositionRepair(presetFile), false, `${label}: needsCompositionRepair should be false`)
+
+      const res = installPreset({ force: false, log: () => {} })
+      assert.equal(res.action, 'kept', `${label}: installPreset should keep preset untouched`)
+      assert.equal(res.repaired, undefined, `${label}: repaired should be undefined`)
+      assert.deepEqual(backupFilesIn(dir), [], `${label}: should create zero backups`)
+      assert.equal(existsSync(join(dir, 'anchor-gate.mjs')), false, `${label}: should not write unused anchor-gate.mjs`)
+      assert.equal(readFileSync(presetFile, 'utf8'), yml, `${label}: agent.cordis.yml must be byte-for-byte identical`)
+      assertValidYamlWithPsych(presetFile)
+    }
+
+    // Custom flow-map preset that explicitly references ./anchor-gate.mjs still syncs the script without mutating YAML
+    const targetDir = join(userPresetRoot(), 'redteam')
+    rmSync(targetDir, { recursive: true, force: true })
+    const customWithAnchorRef = [
+      '- id: anchor-gate',
+      '  name: ./anchor-gate.mjs',
+      '- id: workflow-ptc',
+      '  name: custom-plugin',
+      '  config: {custom: true}',
+      '',
+    ].join('\n')
+    const { dir, presetFile } = seedUserPreset(customWithAnchorRef)
+    assertValidYamlWithPsych(presetFile)
+    const first = installPreset({ force: false, log: () => {} })
+    assert.equal(first.action, 'repaired')
+    assert.equal(first.repaired, 'anchor-script')
+    assert.equal(existsSync(join(dir, 'anchor-gate.mjs')), true)
+    assert.equal(readFileSync(presetFile, 'utf8'), customWithAnchorRef)
+    assert.deepEqual(backupFilesIn(dir), [])
+    assertValidYamlWithPsych(presetFile)
+
+    const second = installPreset({ force: false, log: () => {} })
+    assert.equal(second.action, 'kept')
+    assert.equal(readFileSync(presetFile, 'utf8'), customWithAnchorRef)
+  })
+
+  it('force: false inserts anchor-gate before column-0 redteam-tools without splicing into block scalars or comments', () => {
+    const managedMissingAnchor = [
+      '- id: persona',
+      "  name: '@deepseek-ai/dsh-persona'",
+      '  config:',
+      '    prefix: |',
+      '      # 锚点门',
+      '      - id: anchor-gate',
+      '      - id: redteam-tools',
+      '# - id: redteam-tools',
+      '- id: redteam-tools',
+      '  name: dsh-purge/redteam/tools',
+      '- id: workflow-ptc',
+      "  name: '@deepseek-ai/dsh-workflow-ptc'",
+      '',
+    ].join('\n')
+    const { dir, presetFile } = seedUserPreset(managedMissingAnchor)
+    assertValidYamlWithPsych(presetFile)
+
+    const res = installPreset({ force: false, log: () => {} })
+    assert.equal(res.action, 'repaired')
+    assert.ok(res.repaired.split('+').includes('anchor-gate'))
+    assert.deepEqual(backupFilesIn(dir), [])
+
+    const after = readFileSync(presetFile, 'utf8')
+    assertValidYamlWithPsych(presetFile)
+    const rows = readCompositionRows(after, dir)
+    const persona = findRowById(rows, 'persona')
+    assert.ok(persona.config.prefix.includes('- id: redteam-tools'))
+    assert.ok(persona.config.prefix.includes('- id: anchor-gate'))
+
+    const anchorIdx = rows.findIndex((row) => row.id === 'anchor-gate')
+    const toolsIdx = rows.findIndex((row) => row.id === 'redteam-tools')
+    assert.ok(anchorIdx >= 0 && toolsIdx === anchorIdx + 1, 'anchor-gate should sit directly before redteam-tools')
+    assert.equal(rows[anchorIdx].config.bootstrapMaxTokens, 8192)
+    assert.match(after, /^# 锚点门[^\n]*\n(?:[^\n]*\n)*?- id: anchor-gate\n[\s\S]*?\n\n- id: redteam-tools$/m)
+
+    const res2 = installPreset({ force: false, log: () => {} })
+    assert.equal(res2.action, 'kept')
+    assert.equal(readFileSync(presetFile, 'utf8'), after)
+  })
+
+  it('force: false appends anchor-gate cleanly when column-0 redteam-tools is absent (even if mentioned in a block scalar)', () => {
+    const minimalManaged = [
+      '- id: workflow-ptc',
+      "  name: '@deepseek-ai/dsh-workflow-ptc'",
+      '',
+    ].join('\n')
+    const { dir, presetFile } = seedUserPreset(minimalManaged)
+    assertValidYamlWithPsych(presetFile)
+
+    const res1 = installPreset({ force: false, log: () => {} })
+    assert.equal(res1.action, 'repaired')
+    assert.ok(res1.repaired.split('+').includes('anchor-gate'))
+    assert.deepEqual(backupFilesIn(dir), [])
+
+    const after1 = readFileSync(presetFile, 'utf8')
+    assertValidYamlWithPsych(presetFile)
+    const rows1 = readCompositionRows(after1, dir)
+    assert.deepEqual(rows1.map((row) => row.id), ['workflow-ptc', 'anchor-gate'])
+    assert.equal(rows1[1].config.bootstrapMaxTokens, 8192)
+
+    const res1Again = installPreset({ force: false, log: () => {} })
+    assert.equal(res1Again.action, 'kept')
+
+    // Indented `- id: redteam-tools` inside prefix: | without a column-0 redteam-tools row must append at end
+    rmSync(dir, { recursive: true, force: true })
+    const blockScalarOnlyTools = [
+      '- id: persona',
+      "  name: '@deepseek-ai/dsh-persona'",
+      '  config:',
+      '    prefix: |',
+      '      - id: redteam-tools',
+      '- id: workflow-ptc',
+      "  name: '@deepseek-ai/dsh-workflow-ptc'",
+      '',
+    ].join('\n')
+    const seeded2 = seedUserPreset(blockScalarOnlyTools)
+    assertValidYamlWithPsych(seeded2.presetFile)
+
+    const res2 = installPreset({ force: false, log: () => {} })
+    assert.equal(res2.action, 'repaired')
+    assert.ok(res2.repaired.split('+').includes('anchor-gate'))
+    assert.deepEqual(backupFilesIn(seeded2.dir), [])
+
+    const after2 = readFileSync(seeded2.presetFile, 'utf8')
+    assertValidYamlWithPsych(seeded2.presetFile)
+    const rows2 = readCompositionRows(after2, seeded2.dir)
+    assert.deepEqual(rows2.map((row) => row.id), ['persona', 'workflow-ptc', 'anchor-gate'])
+    assert.equal(rows2[0].config.prefix, '- id: redteam-tools\n')
+  })
+
+  it('force: false updates outdated anchor-gate config and never swallows user rows placed before redteam-tools', () => {
+    const outdatedYml = BUNDLED_YML.replace('bootstrapMaxTokens: 8192', 'bootstrapMaxTokens: 1024')
+    assert.ok(outdatedYml.includes('bootstrapMaxTokens: 1024'))
+    const { dir, presetFile } = seedUserPreset(outdatedYml)
+    writeFileSync(join(dir, 'anchor-gate.mjs'), BUNDLED_ANCHOR_GATE, 'utf8')
+    assertValidYamlWithPsych(presetFile)
+
+    const res = installPreset({ force: false, log: () => {} })
+    assert.equal(res.action, 'repaired')
+    assert.ok(res.repaired.split('+').includes('anchor-config'))
+    assert.deepEqual(backupFilesIn(dir), [])
+
+    const after = readFileSync(presetFile, 'utf8')
+    assertValidYamlWithPsych(presetFile)
+    const rows = readCompositionRows(after, dir)
+    assert.equal(findRowById(rows, 'anchor-gate').config.bootstrapMaxTokens, 8192)
+
+    const res2 = installPreset({ force: false, log: () => {} })
+    assert.equal(res2.action, 'kept')
+
+    // User row placed between anchor-gate and redteam-tools must not be swallowed when anchor config differs
+    const withInterveningRow = after
+      .replace('bootstrapMaxTokens: 8192', 'bootstrapMaxTokens: 1024')
+      .replace(
+        '- id: redteam-tools\n',
+        '- id: custom-between\n  name: custom-plugin\n\n- id: redteam-tools\n',
+      )
+    writeFileSync(presetFile, withInterveningRow, 'utf8')
+    assertValidYamlWithPsych(presetFile)
+
+    const resIntervening = installPreset({ force: false, log: () => {} })
+    assert.equal(resIntervening.action, 'kept')
+    assert.equal(readFileSync(presetFile, 'utf8'), withInterveningRow)
+    assertValidYamlWithPsych(presetFile)
+    const rowsIntervening = readCompositionRows(readFileSync(presetFile, 'utf8'), dir)
+    assert.ok(findRowById(rowsIntervening, 'custom-between'))
+    assert.equal(findRowById(rowsIntervening, 'anchor-gate').config.bootstrapMaxTokens, 1024)
+  })
+
+  it('force: false does not inject duplicate anchor-gate for non-canonical existing anchor-gate rows', () => {
+    const countAnchorRows = (rows, anchorGateUrl) => {
+      let count = 0
+      for (const row of rows) {
+        if (!row || typeof row !== 'object') continue
+        if (row.id === 'anchor-gate' || row.name === anchorGateUrl) count += 1
+        if (row.group === true && Array.isArray(row.config)) {
+          count += countAnchorRows(row.config, anchorGateUrl)
+        }
+      }
+      return count
+    }
+
+    const cases = [
+      ['nested-in-group', [
+        '- id: gates',
+        '  name: cordis:group',
+        '  group: true',
+        '  config:',
+        '    - id: anchor-gate',
+        '      name: ./anchor-gate.mjs',
+        '- id: redteam-tools',
+        '  name: dsh-purge/redteam/tools',
+        '- id: workflow-ptc',
+        "  name: '@deepseek-ai/dsh-workflow-ptc'",
+        '',
+      ].join('\n')],
+      ['single-quoted-id', [
+        "- id: 'anchor-gate'",
+        '  name: ./anchor-gate.mjs',
+        '- id: redteam-tools',
+        '  name: dsh-purge/redteam/tools',
+        '- id: workflow-ptc',
+        "  name: '@deepseek-ai/dsh-workflow-ptc'",
+        '',
+      ].join('\n')],
+      ['double-quoted-id', [
+        '- id: "anchor-gate"',
+        '  name: ./anchor-gate.mjs',
+        '- id: redteam-tools',
+        '  name: dsh-purge/redteam/tools',
+        '- id: workflow-ptc',
+        "  name: '@deepseek-ai/dsh-workflow-ptc'",
+        '',
+      ].join('\n')],
+      ['reordered-keys', [
+        '- name: ./anchor-gate.mjs',
+        '  id: anchor-gate',
+        '- id: redteam-tools',
+        '  name: dsh-purge/redteam/tools',
+        '- id: workflow-ptc',
+        "  name: '@deepseek-ai/dsh-workflow-ptc'",
+        '',
+      ].join('\n')],
+      ['expanded-dash', [
+        '-',
+        '  id: anchor-gate',
+        '  name: ./anchor-gate.mjs',
+        '- id: redteam-tools',
+        '  name: dsh-purge/redteam/tools',
+        '- id: workflow-ptc',
+        "  name: '@deepseek-ai/dsh-workflow-ptc'",
+        '',
+      ].join('\n')],
+      ['custom-id-anchor-module', [
+        '- id: my-gate',
+        '  name: ./anchor-gate.mjs',
+        '- id: redteam-tools',
+        '  name: dsh-purge/redteam/tools',
+        '- id: workflow-ptc',
+        "  name: '@deepseek-ai/dsh-workflow-ptc'",
+        '',
+      ].join('\n')],
+    ]
+
+    for (const [label, yml] of cases) {
+      const targetDir = join(userPresetRoot(), 'redteam')
+      rmSync(targetDir, { recursive: true, force: true })
+      const { dir, presetFile } = seedUserPreset(yml)
+      assertValidYamlWithPsych(presetFile)
+
+      const first = installPreset({ force: false, log: () => {} })
+      assert.equal(first.action, 'repaired', `${label}: should sync anchor-gate.mjs`)
+      assert.equal(first.repaired, 'anchor-script', `${label}: must only sync script, never inject duplicate row`)
+      assert.deepEqual(backupFilesIn(dir), [], `${label}: should create zero backups`)
+      assert.equal(existsSync(join(dir, 'anchor-gate.mjs')), true, `${label}: anchor-gate.mjs should exist`)
+      assert.equal(readFileSync(join(dir, 'anchor-gate.mjs'), 'utf8'), BUNDLED_ANCHOR_GATE, `${label}: script synced`)
+      assert.equal(readFileSync(presetFile, 'utf8'), yml, `${label}: agent.cordis.yml must remain untouched`)
+      assertValidYamlWithPsych(presetFile)
+
+      const rows = readCompositionRows(readFileSync(presetFile, 'utf8'), dir)
+      const anchorGateUrl = pathToFileURL(resolve(dir, './anchor-gate.mjs')).href
+      assert.equal(countAnchorRows(rows, anchorGateUrl), 1, `${label}: expected exactly one anchor-gate row`)
+
+      const second = installPreset({ force: false, log: () => {} })
+      assert.equal(second.action, 'kept', `${label}: second run should stabilize to kept`)
+      assert.equal(second.repaired, undefined, `${label}: second run should report no repair`)
+      assert.equal(readFileSync(presetFile, 'utf8'), yml, `${label}: agent.cordis.yml still untouched`)
+    }
+  })
+
+  it('force: false preserves UTF-8 BOM at byte 0 on syncAnchorGate insert and config-updated', () => {
+    const bomMissingAnchor = '\uFEFF' + [
+      '- id: redteam-tools',
+      '  name: dsh-purge/redteam/tools',
+      '- id: workflow-ptc',
+      "  name: '@deepseek-ai/dsh-workflow-ptc'",
+      '',
+    ].join('\n')
+    const { dir, presetFile } = seedUserPreset(bomMissingAnchor)
+    assertValidYamlWithPsych(presetFile)
+
+    const ins1 = installPreset({ force: false, log: () => {} })
+    assert.equal(ins1.action, 'repaired')
+    assert.equal(ins1.repaired, 'anchor-gate')
+    assert.deepEqual(backupFilesIn(dir), [])
+
+    const afterInsert = readFileSync(presetFile, 'utf8')
+    assert.equal(afterInsert.startsWith('\uFEFF'), true, 'BOM must stay at byte 0 after insert')
+    assert.equal(afterInsert.slice(1).includes('\uFEFF'), false, 'must not leave mid-file BOM after insert')
+    assertValidYamlWithPsych(presetFile)
+    const rowsAfterInsert = readCompositionRows(afterInsert, dir)
+    assert.deepEqual(rowsAfterInsert.map((row) => row.id), ['anchor-gate', 'redteam-tools', 'workflow-ptc'])
+    assert.equal(rowsAfterInsert[0].config.bootstrapMaxTokens, 8192)
+
+    const ins2 = installPreset({ force: false, log: () => {} })
+    assert.equal(ins2.action, 'kept')
+    assert.equal(readFileSync(presetFile, 'utf8'), afterInsert)
+
+    rmSync(dir, { recursive: true, force: true })
+    const bomOutdatedAnchor = '\uFEFF' + [
+      '# 锚点门',
+      '- id: anchor-gate',
+      '  name: ./anchor-gate.mjs',
+      '  config:',
+      '    bootstrapMaxTokens: 1024',
+      '',
+      '- id: redteam-tools',
+      '  name: dsh-purge/redteam/tools',
+      '- id: workflow-ptc',
+      "  name: '@deepseek-ai/dsh-workflow-ptc'",
+      '',
+    ].join('\n')
+    const seeded2 = seedUserPreset(bomOutdatedAnchor)
+    writeFileSync(join(seeded2.dir, 'anchor-gate.mjs'), BUNDLED_ANCHOR_GATE, 'utf8')
+    assertValidYamlWithPsych(seeded2.presetFile)
+
+    const upd1 = installPreset({ force: false, log: () => {} })
+    assert.equal(upd1.action, 'repaired')
+    assert.equal(upd1.repaired, 'anchor-config')
+    assert.deepEqual(backupFilesIn(seeded2.dir), [])
+
+    const afterUpdate = readFileSync(seeded2.presetFile, 'utf8')
+    assert.equal(afterUpdate.startsWith('\uFEFF'), true, 'BOM must stay at byte 0 after config-updated')
+    assert.equal(afterUpdate.slice(1).includes('\uFEFF'), false, 'must not leave mid-file BOM after config-updated')
+    assertValidYamlWithPsych(seeded2.presetFile)
+    const rowsAfterUpdate = readCompositionRows(afterUpdate, seeded2.dir)
+    assert.deepEqual(rowsAfterUpdate.map((row) => row.id), ['anchor-gate', 'redteam-tools', 'workflow-ptc'])
+    assert.equal(findRowById(rowsAfterUpdate, 'anchor-gate').config.bootstrapMaxTokens, 8192)
+
+    const upd2 = installPreset({ force: false, log: () => {} })
+    assert.equal(upd2.action, 'kept')
+    assert.equal(readFileSync(seeded2.presetFile, 'utf8'), afterUpdate)
+  })
+
+  it('force: false preserves CRLF newlines on direct syncAnchorGate insert and config-updated', () => {
+    const crlfMissingAnchor = [
+      '- id: redteam-tools',
+      '  name: dsh-purge/redteam/tools',
+      '- id: workflow-ptc',
+      "  name: '@deepseek-ai/dsh-workflow-ptc'",
+      '',
+    ].join('\r\n')
+    const { dir, presetFile } = seedUserPreset(crlfMissingAnchor)
+    assertValidYamlWithPsych(presetFile)
+
+    const ins1 = installPreset({ force: false, log: () => {} })
+    assert.equal(ins1.action, 'repaired')
+    assert.equal(ins1.repaired, 'anchor-gate')
+    assert.deepEqual(backupFilesIn(dir), [])
+
+    const afterInsert = readFileSync(presetFile, 'utf8')
+    assert.ok(afterInsert.includes('\r\n'), 'CRLF must be preserved after insert')
+    assert.equal(afterInsert.replace(/\r\n/g, '').includes('\n'), false, 'no stray bare LF after insert')
+    assert.equal(afterInsert.replace(/\r\n/g, '').includes('\r'), false, 'no stray bare CR after insert')
+    assertValidYamlWithPsych(presetFile)
+    const rowsAfterInsert = readCompositionRows(afterInsert, dir)
+    assert.deepEqual(rowsAfterInsert.map((row) => row.id), ['anchor-gate', 'redteam-tools', 'workflow-ptc'])
+    assert.equal(rowsAfterInsert[0].config.bootstrapMaxTokens, 8192)
+
+    const ins2 = installPreset({ force: false, log: () => {} })
+    assert.equal(ins2.action, 'kept')
+    assert.equal(readFileSync(presetFile, 'utf8'), afterInsert)
+
+    rmSync(dir, { recursive: true, force: true })
+    const crlfOutdatedAnchor = [
+      '# 锚点门',
+      '- id: anchor-gate',
+      '  name: ./anchor-gate.mjs',
+      '  config:',
+      '    bootstrapMaxTokens: 1024',
+      '',
+      '- id: redteam-tools',
+      '  name: dsh-purge/redteam/tools',
+      '- id: workflow-ptc',
+      "  name: '@deepseek-ai/dsh-workflow-ptc'",
+      '',
+    ].join('\r\n')
+    const seeded2 = seedUserPreset(crlfOutdatedAnchor)
+    writeFileSync(join(seeded2.dir, 'anchor-gate.mjs'), BUNDLED_ANCHOR_GATE, 'utf8')
+    assertValidYamlWithPsych(seeded2.presetFile)
+
+    const upd1 = installPreset({ force: false, log: () => {} })
+    assert.equal(upd1.action, 'repaired')
+    assert.equal(upd1.repaired, 'anchor-config')
+    assert.deepEqual(backupFilesIn(seeded2.dir), [])
+
+    const afterUpdate = readFileSync(seeded2.presetFile, 'utf8')
+    assert.ok(afterUpdate.includes('\r\n'), 'CRLF must be preserved after config-updated')
+    assert.equal(afterUpdate.replace(/\r\n/g, '').includes('\n'), false, 'no stray bare LF after config-updated')
+    assert.equal(afterUpdate.replace(/\r\n/g, '').includes('\r'), false, 'no stray bare CR after config-updated')
+    assertValidYamlWithPsych(seeded2.presetFile)
+    const rowsAfterUpdate = readCompositionRows(afterUpdate, seeded2.dir)
+    assert.deepEqual(rowsAfterUpdate.map((row) => row.id), ['anchor-gate', 'redteam-tools', 'workflow-ptc'])
+    assert.equal(findRowById(rowsAfterUpdate, 'anchor-gate').config.bootstrapMaxTokens, 8192)
+
+    const upd2 = installPreset({ force: false, log: () => {} })
+    assert.equal(upd2.action, 'kept')
+    assert.equal(readFileSync(seeded2.presetFile, 'utf8'), afterUpdate)
+  })
 })
 
 describe('apply(ctx) end-to-end', () => {
@@ -1096,6 +1736,169 @@ describe('apply(ctx) end-to-end', () => {
       const status = JSON.parse(readFileSync(join(redteamDataDir(), 'preset-declare.json'), 'utf8'))
       assert.equal(status.ok, true)
       assert.equal(status.phase, 'registered')
+    } finally {
+      harness.dispose()
+    }
+  })
+
+  it('normal startup preserves user preset custom flow maps while stripping legacy toolFilter in-place with zero overwrite or backup', async () => {
+    const customFlowYml = `${injectLegacyToolFilter(BUNDLED_YML).replace(
+      '        maxDepth: 1\n',
+      '        extra: {custom: true}\n        maxDepth: 1\n',
+    )}\n- id: user-custom-plugin\n  name: my-custom-plugin\n  config: {custom: true}\n`
+    const { dir, presetFile } = seedUserPreset(customFlowYml)
+    assert.equal(process.env.REDTEAM_PRESET_REFRESH, undefined)
+    assertValidYamlWithPsych(presetFile)
+    assert.equal(needsCompositionRepair(presetFile), false)
+
+    let registerCalls = 0
+    const registry = {
+      async register() {
+        registerCalls += 1
+        return async () => {}
+      },
+      async list() {
+        return [{ id: 'redteam', broken: null }]
+      },
+    }
+
+    const harness1 = createMockCtx(registry)
+    let afterFirstStartup
+    try {
+      apply(harness1.ctx)
+      const terminalEvent = await harness1.waitForDeclareDone()
+      assert.equal(terminalEvent[0], 'warn')
+      assert.ok(String(terminalEvent[1][0]).includes('read preset failed'))
+      assert.equal(registerCalls, 0)
+
+      assert.deepEqual(backupFilesIn(dir), [])
+      assert.equal(harness1.provided.redteamMode.preset.action, 'repaired')
+      assert.ok(harness1.provided.redteamMode.preset.repaired.split('+').includes('subagent-tool-filter'))
+
+      afterFirstStartup = readFileSync(presetFile, 'utf8')
+      assert.ok(!afterFirstStartup.includes('toolFilter:'))
+      assert.ok(afterFirstStartup.includes('  config: {custom: true}'))
+      assert.ok(afterFirstStartup.includes('        extra: {custom: true}'))
+      assert.equal(needsCompositionRepair(presetFile), false)
+      assertValidYamlWithPsych(presetFile)
+
+      const status = JSON.parse(readFileSync(join(redteamDataDir(), 'preset-declare.json'), 'utf8'))
+      assert.equal(status.ok, false)
+      assert.equal(status.phase, 'read-failed')
+    } finally {
+      harness1.dispose()
+    }
+
+    // Second normal startup must keep the user preset untouched with zero backups
+    const harness2 = createMockCtx(registry)
+    try {
+      apply(harness2.ctx)
+      const terminalEvent2 = await harness2.waitForDeclareDone()
+      assert.equal(terminalEvent2[0], 'warn')
+      assert.ok(String(terminalEvent2[1][0]).includes('read preset failed'))
+
+      assert.deepEqual(backupFilesIn(dir), [])
+      assert.equal(harness2.provided.redteamMode.preset.action, 'kept')
+      assert.equal(readFileSync(presetFile, 'utf8'), afterFirstStartup)
+      assertValidYamlWithPsych(presetFile)
+    } finally {
+      harness2.dispose()
+    }
+  })
+
+  it('normal startup preserves user preset with YAML anchor while stripping legacy toolFilter in-place with zero overwrite or backup', async () => {
+    const anchoredYml = injectLegacyToolFilter(BUNDLED_YML).replace(
+      '    - id: workflow-ptc\n',
+      '    - &ptc\n      id: workflow-ptc\n',
+    )
+    assert.ok(anchoredYml.includes('    - &ptc\n      id: workflow-ptc\n'))
+    const { dir, presetFile } = seedUserPreset(anchoredYml)
+    assert.equal(process.env.REDTEAM_PRESET_REFRESH, undefined)
+    assertValidYamlWithPsych(presetFile)
+    assert.equal(needsCompositionRepair(presetFile), false)
+
+    let registerCalls = 0
+    const registry = {
+      async register() {
+        registerCalls += 1
+        return async () => {}
+      },
+      async list() {
+        return [{ id: 'redteam', broken: null }]
+      },
+    }
+
+    const harness1 = createMockCtx(registry)
+    let afterFirstStartup
+    try {
+      apply(harness1.ctx)
+      const terminalEvent = await harness1.waitForDeclareDone()
+      assert.equal(terminalEvent[0], 'warn')
+      assert.ok(String(terminalEvent[1][0]).includes('read preset failed'))
+      assert.equal(registerCalls, 0)
+
+      assert.deepEqual(backupFilesIn(dir), [])
+      assert.equal(harness1.provided.redteamMode.preset.action, 'repaired')
+      assert.ok(harness1.provided.redteamMode.preset.repaired.split('+').includes('subagent-tool-filter'))
+
+      afterFirstStartup = readFileSync(presetFile, 'utf8')
+      assert.ok(!afterFirstStartup.includes('toolFilter:'))
+      assert.ok(afterFirstStartup.includes('    - &ptc\n      id: workflow-ptc\n'))
+      assert.equal(needsCompositionRepair(presetFile), false)
+      assertValidYamlWithPsych(presetFile)
+    } finally {
+      harness1.dispose()
+    }
+
+    const harness2 = createMockCtx(registry)
+    try {
+      apply(harness2.ctx)
+      const terminalEvent2 = await harness2.waitForDeclareDone()
+      assert.equal(terminalEvent2[0], 'warn')
+      assert.ok(String(terminalEvent2[1][0]).includes('read preset failed'))
+
+      assert.deepEqual(backupFilesIn(dir), [])
+      assert.equal(harness2.provided.redteamMode.preset.action, 'kept')
+      assert.equal(readFileSync(presetFile, 'utf8'), afterFirstStartup)
+      assertValidYamlWithPsych(presetFile)
+    } finally {
+      harness2.dispose()
+    }
+  })
+
+  it('normal startup keeps top-level flow-sequence user preset byte-for-byte intact without anchor-gate corruption or backup', async () => {
+    const flowSeqYml = '[{id: workflow-ptc, name: custom-plugin}]\n'
+    const { dir, presetFile } = seedUserPreset(flowSeqYml)
+    assert.equal(process.env.REDTEAM_PRESET_REFRESH, undefined)
+    assertValidYamlWithPsych(presetFile)
+    assert.equal(needsCompositionRepair(presetFile), false)
+
+    let registerCalls = 0
+    const registry = {
+      async register() {
+        registerCalls += 1
+        return async () => {}
+      },
+      async list() {
+        return [{ id: 'redteam', broken: null }]
+      },
+    }
+
+    const harness = createMockCtx(registry)
+    try {
+      apply(harness.ctx)
+      const terminalEvent = await harness.waitForDeclareDone()
+      assert.equal(terminalEvent[0], 'warn')
+      assert.ok(String(terminalEvent[1][0]).includes('read preset failed'))
+      assert.equal(registerCalls, 0)
+
+      assert.equal(harness.provided.redteamMode.preset.action, 'kept')
+      assert.equal(harness.provided.redteamMode.preset.repaired, undefined)
+      assert.deepEqual(backupFilesIn(dir), [])
+      assert.equal(existsSync(join(dir, 'anchor-gate.mjs')), false)
+      assert.equal(readFileSync(presetFile, 'utf8'), flowSeqYml)
+      assert.ok(!readFileSync(presetFile, 'utf8').includes('anchor-gate'))
+      assertValidYamlWithPsych(presetFile)
     } finally {
       harness.dispose()
     }
