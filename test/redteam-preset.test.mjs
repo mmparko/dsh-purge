@@ -775,6 +775,95 @@ describe('stripSubagentToolFilter', () => {
     assert.ok(!res.text.includes('- ralph'))
     assert.deepEqual(stripSubagentToolFilter(res.text), { text: res.text, changed: false })
   })
+
+  it('leaves next-line flow config collections, non-block config scalars, and multi-line flow-map rows untouched', () => {
+    const cases = [
+      ['next-line-flow-map', [
+        '- id: workflow-ptc',
+        "  name: '@deepseek-ai/dsh-workflow-ptc'",
+        '- id: tool-subagent',
+        "  name: '@deepseek-ai/dsh-tool-subagent'",
+        '  disabled: false',
+        '  config:',
+        '    {',
+        '    custom: true,',
+        '    toolFilter: [workflow] }',
+        '',
+      ].join('\n')],
+      ['next-line-flow-seq', [
+        '- id: workflow-ptc',
+        "  name: '@deepseek-ai/dsh-workflow-ptc'",
+        '- id: tool-subagent',
+        "  name: '@deepseek-ai/dsh-tool-subagent'",
+        '  disabled: false',
+        '  config:',
+        '    [',
+        '    toolFilter: a ]',
+        '',
+      ].join('\n')],
+      ['anchored-next-line-flow-map', [
+        '- id: workflow-ptc',
+        "  name: '@deepseek-ai/dsh-workflow-ptc'",
+        '- id: tool-subagent',
+        "  name: '@deepseek-ai/dsh-tool-subagent'",
+        '  disabled: false',
+        '  config:',
+        '    &cfg {',
+        '    custom: true,',
+        '    toolFilter: [workflow] }',
+        '',
+      ].join('\n')],
+      ['multiline-quoted-config', [
+        '- id: workflow-ptc',
+        "  name: '@deepseek-ai/dsh-workflow-ptc'",
+        '- id: tool-subagent',
+        "  name: '@deepseek-ai/dsh-tool-subagent'",
+        '  disabled: false',
+        '  config:',
+        '    "hello',
+        '    toolFilter: [workflow]"',
+        '',
+      ].join('\n')],
+      ['multiline-flow-map-row-nested-config', [
+        '- id: workflow-ptc',
+        "  name: '@deepseek-ai/dsh-workflow-ptc'",
+        '- { custom: true,',
+        "  name: '@deepseek-ai/dsh-tool-subagent',",
+        '  config:',
+        '    {',
+        '    toolFilter: [workflow] } }',
+        '',
+      ].join('\n')],
+      ['multiline-flow-map-row-sibling-toolFilter', [
+        '- id: workflow-ptc',
+        "  name: '@deepseek-ai/dsh-workflow-ptc'",
+        '- { custom: true,',
+        '  config:',
+        '    "custom",',
+        '    toolFilter: [workflow],',
+        "  name: '@deepseek-ai/dsh-tool-subagent'",
+        '  }',
+        '',
+      ].join('\n')],
+      ['expanded-dash-flow-map-row', [
+        '- id: workflow-ptc',
+        "  name: '@deepseek-ai/dsh-workflow-ptc'",
+        '-',
+        '  { custom: true,',
+        '  config:',
+        '    "custom",',
+        '    toolFilter: [workflow],',
+        "  name: '@deepseek-ai/dsh-tool-subagent'",
+        '  }',
+        '',
+      ].join('\n')],
+    ]
+
+    for (const [label, input] of cases) {
+      const res = stripSubagentToolFilter(input)
+      assert.deepEqual(res, { text: input, changed: false }, `${label}: must stay untouched`)
+    }
+  })
 })
 
 describe('findDeprecatedCompositionKeys', () => {
@@ -1258,6 +1347,85 @@ describe('installPreset', () => {
     const second = installPreset({ force: false, log: () => {} })
     assert.equal(second.action, 'kept')
     assert.equal(readFileSync(presetFile, 'utf8'), customWithAnchorRef)
+  })
+
+  it('force: false keeps subagent next-line flow config and multi-line flow-map rows byte-for-byte intact and valid YAML', () => {
+    const cases = [
+      ['next-line-flow-map', [
+        '- id: workflow-ptc',
+        "  name: '@deepseek-ai/dsh-workflow-ptc'",
+        '- id: tool-subagent',
+        "  name: '@deepseek-ai/dsh-tool-subagent'",
+        '  disabled: false',
+        '  config:',
+        '    {',
+        '    custom: true,',
+        '    toolFilter: [workflow] }',
+        '',
+      ].join('\n')],
+      ['next-line-flow-seq', [
+        '- id: workflow-ptc',
+        "  name: '@deepseek-ai/dsh-workflow-ptc'",
+        '- id: tool-subagent',
+        "  name: '@deepseek-ai/dsh-tool-subagent'",
+        '  disabled: false',
+        '  config:',
+        '    [',
+        '    toolFilter: a ]',
+        '',
+      ].join('\n')],
+      ['anchored-next-line-flow-map', [
+        '- id: workflow-ptc',
+        "  name: '@deepseek-ai/dsh-workflow-ptc'",
+        '- id: tool-subagent',
+        "  name: '@deepseek-ai/dsh-tool-subagent'",
+        '  disabled: false',
+        '  config:',
+        '    &cfg {',
+        '    custom: true,',
+        '    toolFilter: [workflow] }',
+        '',
+      ].join('\n')],
+      ['multiline-flow-map-row-nested-config', [
+        '- id: workflow-ptc',
+        "  name: '@deepseek-ai/dsh-workflow-ptc'",
+        '- { custom: true,',
+        "  name: '@deepseek-ai/dsh-tool-subagent',",
+        '  config:',
+        '    {',
+        '    toolFilter: [workflow] } }',
+        '',
+      ].join('\n')],
+      ['multiline-flow-map-row-sibling-toolFilter', [
+        '- id: workflow-ptc',
+        "  name: '@deepseek-ai/dsh-workflow-ptc'",
+        '- { custom: true,',
+        '  config:',
+        '    "custom",',
+        '    toolFilter: [workflow],',
+        "  name: '@deepseek-ai/dsh-tool-subagent'",
+        '  }',
+        '',
+      ].join('\n')],
+    ]
+
+    for (const [label, yml] of cases) {
+      const targetDir = join(userPresetRoot(), 'redteam')
+      rmSync(targetDir, { recursive: true, force: true })
+      const { dir, presetFile } = seedUserPreset(yml)
+
+      assertValidYamlWithPsych(presetFile)
+      assert.equal(needsCompositionRepair(presetFile), false, `${label}: needsCompositionRepair should be false`)
+      assert.deepEqual(stripSubagentToolFilter(yml), { text: yml, changed: false }, `${label}: stripSubagentToolFilter must not modify flow YAML`)
+
+      const res = installPreset({ force: false, log: () => {} })
+      assert.equal(res.action, 'kept', `${label}: installPreset should keep preset untouched`)
+      assert.equal(res.repaired, undefined, `${label}: repaired should be undefined`)
+      assert.deepEqual(backupFilesIn(dir), [], `${label}: should create zero backups`)
+      assert.equal(existsSync(join(dir, 'anchor-gate.mjs')), false, `${label}: should not write unused anchor-gate.mjs`)
+      assert.equal(readFileSync(presetFile, 'utf8'), yml, `${label}: agent.cordis.yml must stay byte-for-byte intact`)
+      assertValidYamlWithPsych(presetFile)
+    }
   })
 
   it('force: false inserts anchor-gate before column-0 redteam-tools without splicing into block scalars or comments', () => {
