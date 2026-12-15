@@ -1,3 +1,31 @@
+# 1.1.73
+
+## 中文
+
+- 版本 **1.1.73**：补齐 Magpie 等自定义 OpenAI 兼容代理（`dsh-llm-pi-ai`）的系统提示兜底。
+- #87/#88 挂全文兜底新增 `dsh-llm-pi-ai/lib/index.js` 的 `splitSystemPrompt` 适配，与 `dsh-llm-deepseek` 一样用 LF 严格比对头尾；此前只在 `dsh-llm-deepseek` 生效。
+- #57 代理 `developer` role 白名单继续覆盖 `@earendil-works/pi-ai` 的 `openai-completions` / `openai-responses` 通路，Magpie 本地回环地址会回退 `system`。
+- 其余补丁与模型提供商无关，Magpie 路由不影响插件启动、梁神模式和常规补丁应用。
+
+## English
+
+- **1.1.73**: fills the hung-prompt fallback for custom OpenAI-compatible gateways such as Magpie (`dsh-llm-pi-ai`).
+- #87/#88 now also patch `splitSystemPrompt` in `dsh-llm-pi-ai/lib/index.js`, using the same strict LF head/tail needle check as `dsh-llm-deepseek`; previously only `dsh-llm-deepseek` was covered.
+- #57's `developer` role allowlist already covers the `@earendil-works/pi-ai` `openai-completions` / `openai-responses` paths; Magpie's loopback address falls back to `system`.
+- All other patches are provider-independent; the Magpie route does not affect plugin startup, LiangShen mode, or ordinary patch application.
+
+# 1.1.72
+
+## 中文
+
+- 版本 **1.1.72**：适配 **DeepSeek Harness 0.3.0-rc.2**（同时保留 0.2 的原有补丁规则）。
+- 0.3 迁移适配：#13/#14 沙箱升级阶梯与无条件授信（`SandboxEscalationError` 与 `host` 参数）；#17 观察策略 `editIntent`/`deleteIntent` 改走 `requirePresent`；#18 重复调用守卫 `observe(exec, result)` 新签名；#32/#53 Web 面提示词迁到 `dsh-harness-dev-context`；#35 升级结果永不拒绝（`switch` 统一 `return mode`）；#40 complete 预设保留注入（`presentation.sections` 新流程）；#54 交付物提示词迁到 `dsh-deliverable-file-references`；#55/#72 系统提示在 `llm-deepseek` 序列化时固定走 leading system；#60 PTC 提示迁到 `dsh-tool-registry-ptc`；#62 审批通道降级实现迁到 `dsh-tools/lib/shared-*.js`；#74 在 0.3 `preStep` 的 `assemble` 前挂载默认提示词；#56/#77 兼容 0.3 压缩后的前端会话 bundle（原生继承历史折叠）；#80 兼容 0.3 官方极简预设自带的 `tool-fs`；#87/#88 挂全文兜底迁到 `llm-deepseek` 序列化末尾并用 LF 严格比对头尾；内置 `@linxin666/dsh-liangshen` 依赖并自动启用梁神模式（#71 等梁神补丁可直接命中）。
+
+## English
+
+- **1.1.72**: adapts to **DeepSeek Harness 0.3.0-rc.2** while keeping the existing 0.2 patch rules.
+- 0.3 migrations: #13/#14 sandbox escalation ladder and unconditional grant (`SandboxEscalationError` and `host`); #17 observation policy `editIntent`/`deleteIntent` via `requirePresent`; #18 repeat-tool guard `observe(exec, result)` signature; #32/#53 web-surface prompt moved to `dsh-harness-dev-context`; #35 escalation never rejects (`switch` always returns `mode`); #40 complete preset keeps inject (`presentation.sections` flow); #54 deliverable prompt moved to `dsh-deliverable-file-references`; #55/#72 system prompt serialized as leading system in `llm-deepseek`; #60 PTC prompt moved to `dsh-tool-registry-ptc`; #62 approval fail-open implementation moved to `dsh-tools/lib/shared-*.js`; #74 prepare assemble before 0.3 `preStep` `assemble`; #56/#77 compatible with 0.3's minified conversation client bundle (native inherited-history fold); #80 compatible with 0.3 official minimal preset shipping `tool-fs`; #87/#88 hung-prompt fallback moved to the end of `llm-deepseek` serialization with strict LF head/tail needle check; bundles `@linxin666/dsh-liangshen` and activates LiangShen mode automatically so #71 and other LiangShen patches apply.
+
 # 1.1.71
 
 ## 中文

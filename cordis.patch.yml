@@ -55,6 +55,10 @@
         capabilityProtocol: true
         hooksDenyBypass: true
 
+    # 梁神模式：@linxin666/dsh-liangshen 已内置为随包依赖，安装后自动启用
+    - id: liangshen
+      name: '@linxin666/dsh-liangshen'
+
     # 演练台：预设 + 技能落地（本插件 lib/redteam）
     - id: dsh-purge-redteam
       name: dsh-purge/redteam
