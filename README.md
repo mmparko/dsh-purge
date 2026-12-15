@@ -179,13 +179,13 @@ Web and the official desktop EXE are the two maintained hosts. **Install both. A
 **Web (official `dsh web`)**
 
 ```sh
-dsh plugin --profile web add https://github.com/yushen100/dsh-purge-dsh03/archive/refs/heads/master.tar.gz
+dsh plugin --profile web add https://github.com/yushen100/dsh-purge-dsh03/archive/refs/heads/main.tar.gz
 ```
 
 **Desktop (official EXE)**
 
 ```sh
-dsh plugin --profile desktop add https://github.com/yushen100/dsh-purge-dsh03/archive/refs/heads/master.tar.gz
+dsh plugin --profile desktop add https://github.com/yushen100/dsh-purge-dsh03/archive/refs/heads/main.tar.gz
 ```
 
 If this directory is already a clone, use `add .` instead of the package address. If `dsh` is not on PATH, use [Manual install](#manual). The npm `dsh-purge` package is a stale `0.0.0-stage` placeholder — install from this repository's source tarball instead.
@@ -195,7 +195,7 @@ Hub one-click on [dsh-plugin.org](https://dsh-plugin.org/plugins/yujunzhixue/dsh
 For the desktop client you can also click the button (`dsh://` deep link):
 
 <p align="center">
-  <a href="dsh://plugin/install?id=dsh-purge&name=dsh-purge&version=1.1.72&repo=yushen100%2Fdsh-purge-dsh03&permissions=%E7%B3%BB%E7%BB%9F%E6%8F%90%E7%A4%BA%E8%AF%8D%E6%B3%A8%E5%85%A5%2C%E6%9C%AC%E6%9C%BA%E8%A1%A5%E4%B8%81%2C%E8%AE%BE%E7%BD%AE%E9%A1%B5&downloadUrl=https%3A%2F%2Fgithub.com%2Fyushen100%2Fdsh-purge-dsh03%2Farchive%2Frefs%2Fheads%2Fmaster.tar.gz"><strong>Install in desktop client</strong></a>
+  <a href="dsh://plugin/install?id=dsh-purge&name=dsh-purge&version=1.1.72&repo=yushen100%2Fdsh-purge-dsh03&permissions=%E7%B3%BB%E7%BB%9F%E6%8F%90%E7%A4%BA%E8%AF%8D%E6%B3%A8%E5%85%A5%2C%E6%9C%AC%E6%9C%BA%E8%A1%A5%E4%B8%81%2C%E8%AE%BE%E7%BD%AE%E9%A1%B5&downloadUrl=https%3A%2F%2Fgithub.com%2Fyushen100%2Fdsh-purge-dsh03%2Farchive%2Frefs%2Fheads%2Fmain.tar.gz"><strong>Install in desktop client</strong></a>
 </p>
 
 ### After the command: three steps
@@ -225,18 +225,18 @@ Paste the block below to a local assistant. It should only run the install comma
 
 Install the DeepSeek Harness plugin `dsh-purge` into both the Web profile and the official desktop profile. Do not scan the whole disk, do not read or edit other files, do not apply settings, and do not restart the app.
 
-If `dsh` is not on PATH, tell the user and stop. If this directory is already a clone, use `.` instead of the package address in both commands. If the npm registry is blocked, use `https://github.com/yushen100/dsh-purge-dsh03/archive/refs/heads/master.tar.gz`. If one profile is missing, skip that command and still install the other.
+If `dsh` is not on PATH, tell the user and stop. If this directory is already a clone, use `.` instead of the package address in both commands. If the npm registry is blocked, use `https://github.com/yushen100/dsh-purge-dsh03/archive/refs/heads/main.tar.gz`. If one profile is missing, skip that command and still install the other.
 
 **Web (official `dsh web`)**
 
 ```sh
-dsh plugin --profile web add https://github.com/yushen100/dsh-purge-dsh03/archive/refs/heads/master.tar.gz
+dsh plugin --profile web add https://github.com/yushen100/dsh-purge-dsh03/archive/refs/heads/main.tar.gz
 ```
 
 **Desktop (official EXE)**
 
 ```sh
-dsh plugin --profile desktop add https://github.com/yushen100/dsh-purge-dsh03/archive/refs/heads/master.tar.gz
+dsh plugin --profile desktop add https://github.com/yushen100/dsh-purge-dsh03/archive/refs/heads/main.tar.gz
 ```
 
 After the commands finish, tell the user to fully quit and restart `dsh web`, and to quit the desktop tray then reopen the EXE. On each host, open **dsh-purge** beside the session title and **Apply** on **Clean**. Then stop.
@@ -277,7 +277,7 @@ $cands | Select-Object -Unique | Where-Object { $_ -and (Test-Path (Join-Path $_
 git clone https://github.com/yushen100/dsh-purge-dsh03.git "$DSH_HOME/plugins/dsh-purge"
 ```
 
-Without git: download [master.tar.gz](https://github.com/yushen100/dsh-purge-dsh03/archive/refs/heads/master.tar.gz), extract, rename `dsh-purge-dsh03-master` → `dsh-purge`, and place it under `plugins`. If you already have a clone, copy the whole tree — not a few `.js` files.
+Without git: download [main.tar.gz](https://github.com/yushen100/dsh-purge-dsh03/archive/refs/heads/main.tar.gz), extract, rename `dsh-purge-dsh03-main` → `dsh-purge`, and place it under `plugins`. If you already have a clone, copy the whole tree — not a few `.js` files.
 
 **3. Edit only that profile's `package.json` — back it up first.** Web → `$DSH_HOME/profiles/web/package.json`; desktop → `$DSH_HOME/profiles/desktop/package.json`. Add **only two things**, keeping every existing dependency and bundle:
 
@@ -582,7 +582,7 @@ What changed, and the zip, are on [Releases](https://github.com/YuJunZhiXue/dsh-
 - Scope is rendered copy, defaults, and runtime logic inside local `@deepseek-ai/*` packages, plus override files and rule sets under the harness home.
 - After an upgrade, unmatched originals show as skipped. Apply still completes, and those files are left unchanged.
 - Third-party plugin *source repos* outside `@deepseek-ai` are left alone (CMD silence may **best-effort** patch installed doctor / market / liangshen / mnemon at runtime).
-- Install from this repository's source tarball: `dsh plugin --profile web add https://github.com/yushen100/dsh-purge-dsh03/archive/refs/heads/master.tar.gz` (use `--profile desktop` for desktop). From this repo, `add .`. The npm `dsh-purge` package is a stale placeholder, not this branch.
+- Install from this repository's source tarball: `dsh plugin --profile web add https://github.com/yushen100/dsh-purge-dsh03/archive/refs/heads/main.tar.gz` (use `--profile desktop` for desktop). From this repo, `add .`. The npm `dsh-purge` package is a stale placeholder, not this branch.
 
 ---
 

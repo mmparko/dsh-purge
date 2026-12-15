@@ -77,8 +77,8 @@
     },
     "install": {
       "preferred": "tarball",
-      "tarball": "https://github.com/yushen100/dsh-purge-dsh03/archive/refs/heads/master.tar.gz",
-      "zip": "https://github.com/yushen100/dsh-purge-dsh03/archive/refs/heads/master.zip",
+      "tarball": "https://github.com/yushen100/dsh-purge-dsh03/archive/refs/heads/main.tar.gz",
+      "zip": "https://github.com/yushen100/dsh-purge-dsh03/archive/refs/heads/main.zip",
       "git": "https://github.com/yushen100/dsh-purge-dsh03.git"
     }
   },
