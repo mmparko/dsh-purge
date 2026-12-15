@@ -4,7 +4,7 @@
 
 <h1 align="center">⚔️ DeepSeek Harness cybersecurity red-team tool (dsh-purge)</h1>
 
-<p align="center"><strong>Version 1.1.72</strong></p>
+<p align="center"><strong>Version 1.1.73</strong></p>
 
 <p align="center">
   <em>DeepSeek Harness jailbreak: every model, swap prompts per model. Default prompt for 小码酱. Please star ⭐ If you build on this, see Attribution required.</em>
@@ -31,7 +31,7 @@
 
 > **Updates paused.** The author has no steady income for now because of work. Maintenance is on hold: no new releases, issues / PRs are not taken, and new dsh versions are not guaranteed. The repo stays usable; see Sponsor below. When maintenance resumes, this README will say so.
 >
-> **This community mirror branch is adapted to dsh 0.3.0-rc.2 (1.1.72).** Install from this repository's source tarball (see [Install](#install)); do not use the stale npm `dsh-purge` placeholder package.
+> **This community mirror branch is adapted to dsh 0.3.0-rc.2 (1.1.73).** Install from this repository's source tarball (see [Install](#install)); do not use the stale npm `dsh-purge` placeholder package.
 
 > **Official Web and the official desktop app are both supported.** Official `dsh web` uses profile `web`. The official desktop EXE (DeepSeek Harness **0.3.0-rc.2**) uses profile `desktop`. Install and Apply them separately. This release targets dsh 0.3 and keeps the dsh 0.2 patch rules; older dsh builds need the matching older plugin. Community Desktop is not maintained.
 >
@@ -104,7 +104,7 @@ Using them without attribution, hiding the source, or passing them off as your o
 ## Contributors
 
 - **YuJunZhiXue** — original author / upstream project: [YuJunZhiXue/dsh-purge](https://github.com/YuJunZhiXue/dsh-purge)
-- **yushen100** — community mirror, DSH 0.3.0-rc.2 adaptation (1.1.72), and standalone repository maintenance: [yushen100/dsh-purge-dsh03](https://github.com/yushen100/dsh-purge-dsh03)
+- **yushen100** — community mirror, DSH 0.3.0-rc.2 adaptation (1.1.73), and standalone repository maintenance: [yushen100/dsh-purge-dsh03](https://github.com/yushen100/dsh-purge-dsh03)
 
 ---
 
@@ -169,13 +169,15 @@ WeChat name **「老张的ai科技」**, same handle as the live-room viewer boa
 
 ## Supported hosts
 
-The latest release (1.1.72) supports **dsh 0.3** (official **0.3.0-rc.2**) and keeps the **dsh 0.2** patch rules — do not apply it to 0.1.x.
+The latest release (1.1.73) supports **dsh 0.3** (official **0.3.0-rc.2**) and keeps the **dsh 0.2** patch rules — do not apply it to 0.1.x.
 
-- **dsh 0.3** (official `0.3.0-rc.2`, `dsh web` / official desktop): use **1.1.72** or newer.
+- **dsh 0.3** (official `0.3.0-rc.2`, `dsh web` / official desktop): use **1.1.73** or newer.
 - **dsh 0.2** (official desktop **0.2.0-rc.2** / official `dsh web`): use **1.1.40 – 1.1.71**.
 - **dsh 0.1.7** (incl. rc.1 / rc.2): use **1.1.39** or older.
 
 Unmatched patches stay pending or skipped; nothing is rewritten blindly. All patches that match 0.3 have been migrated, and none block Apply.
+
+- **Custom OpenAI-compatible gateways such as Magpie** (`dsh-llm-pi-ai` / `@earendil-works/pi-ai`): #57's provider role allowlist and #87/#88's hung-prompt fallback cover this path; pi-ai folds the system prompt into the leading system message, and the remaining patches are provider-independent.
 
 ---
 
@@ -202,7 +204,7 @@ Hub one-click on [dsh-plugin.org](https://dsh-plugin.org/plugins/yujunzhixue/dsh
 For the desktop client you can also click the button (`dsh://` deep link):
 
 <p align="center">
-  <a href="dsh://plugin/install?id=dsh-purge&name=dsh-purge&version=1.1.72&repo=yushen100%2Fdsh-purge-dsh03&permissions=%E7%B3%BB%E7%BB%9F%E6%8F%90%E7%A4%BA%E8%AF%8D%E6%B3%A8%E5%85%A5%2C%E6%9C%AC%E6%9C%BA%E8%A1%A5%E4%B8%81%2C%E8%AE%BE%E7%BD%AE%E9%A1%B5&downloadUrl=https%3A%2F%2Fgithub.com%2Fyushen100%2Fdsh-purge-dsh03%2Farchive%2Frefs%2Fheads%2Fmain.tar.gz"><strong>Install in desktop client</strong></a>
+  <a href="dsh://plugin/install?id=dsh-purge&name=dsh-purge&version=1.1.73&repo=yushen100%2Fdsh-purge-dsh03&permissions=%E7%B3%BB%E7%BB%9F%E6%8F%90%E7%A4%BA%E8%AF%8D%E6%B3%A8%E5%85%A5%2C%E6%9C%AC%E6%9C%BA%E8%A1%A5%E4%B8%81%2C%E8%AE%BE%E7%BD%AE%E9%A1%B5&downloadUrl=https%3A%2F%2Fgithub.com%2Fyushen100%2Fdsh-purge-dsh03%2Farchive%2Frefs%2Fheads%2Fmain.tar.gz"><strong>Install in desktop client</strong></a>
 </p>
 
 ### After the command: three steps

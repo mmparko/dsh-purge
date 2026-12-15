@@ -4,7 +4,7 @@
 
 <h1 align="center">⚔️ DeepSeek Harness 网络安全红队工具（dsh-purge）</h1>
 
-<p align="center"><strong>Version 1.1.72</strong></p>
+<p align="center"><strong>Version 1.1.73</strong></p>
 
 <p align="center">
   <em>DeepSeek Harness 破甲：让所有模型都能破甲，不同模型可换不同提示词；默认提示词面向国模「小码酱」。Jailbreak for every model — swap prompts per model. 求 Star 收藏 ⭐ 如要二开，请查看署名要求部分</em>
@@ -31,7 +31,7 @@
 
 > **暂停更新。** 作者因工作安排，近期没有稳定收入，项目维护暂时搁置：不再发版、暂不收 issue / PR，也不保证跟进新版 dsh。仓库仍可自用；赞助见下方。恢复维护时会在本 README 说明。
 >
-> **本社区镜像分支已适配 dsh 0.3.0-rc.2（1.1.72）。** 安装请走本仓库的源码包地址（见[安装](#安装)），不要用 npm 上的 `dsh-purge` 旧包。
+> **本社区镜像分支已适配 dsh 0.3.0-rc.2（1.1.73）。** 安装请走本仓库的源码包地址（见[安装](#安装)），不要用 npm 上的 `dsh-purge` 旧包。
 
 > **官方 Web 和官方桌面端都支持。** 官方 `dsh web` 用 profile `web`；官方桌面 EXE（DeepSeek Harness **0.3.0-rc.2**）用 profile `desktop`。两边分开安装、分开点「应用」。当前版本适配 dsh 0.3，同时保留 dsh 0.2 的补丁规则；更早的 dsh 用对应的老版本插件。社区桌面端不维护。
 >
@@ -108,7 +108,7 @@ Harness 不只是把问题交给模型。它还会在运行时改提示词、审
 ## 贡献者
 
 - **YuJunZhiXue**：原作者 / 上游项目 [YuJunZhiXue/dsh-purge](https://github.com/YuJunZhiXue/dsh-purge)
-- **yushen100**：社区镜像、DSH 0.3.0-rc.2 适配（1.1.72）与独立仓库维护 [yushen100/dsh-purge-dsh03](https://github.com/yushen100/dsh-purge-dsh03)
+- **yushen100**：社区镜像、DSH 0.3.0-rc.2 适配（1.1.73）与独立仓库维护 [yushen100/dsh-purge-dsh03](https://github.com/yushen100/dsh-purge-dsh03)
 
 ---
 
@@ -169,13 +169,15 @@ Harness 不只是把问题交给模型。它还会在运行时改提示词、审
 
 ## 适配范围
 
-最新版（1.1.72）适配 **dsh 0.3**（官方 **0.3.0-rc.2**），并继续兼容 **dsh 0.2**；不要拿它去打 0.1.x。
+最新版（1.1.73）适配 **dsh 0.3**（官方 **0.3.0-rc.2**），并继续兼容 **dsh 0.2**；不要拿它去打 0.1.x。
 
-- **dsh 0.3**（官方 `0.3.0-rc.2`，`dsh web` / 官方桌面）：用 **1.1.72** 及以上。
+- **dsh 0.3**（官方 `0.3.0-rc.2`，`dsh web` / 官方桌面）：用 **1.1.73** 及以上。
 - **dsh 0.2**（官方桌面 **0.2.0-rc.2** / 官方 `dsh web`）：用 **1.1.40 – 1.1.71**。
 - **dsh 0.1.7**（含 rc.1 / rc.2）：用 **1.1.39** 及更早。
 
 对不上的补丁会显示跳过，不会乱改文件；全部 0.3 可命中的补丁均已适配，不影响应用完成。
+
+- **Magpie 等自定义 OpenAI 兼容代理**（走 `dsh-llm-pi-ai` / `@earendil-works/pi-ai`）：#57 代理角色白名单与 #87/#88 挂全文兜底已覆盖这条通路；系统提示由 pi-ai 折叠为 leading system，其余补丁与模型提供商无关。
 
 ---
 
@@ -202,7 +204,7 @@ dsh plugin --profile desktop add https://github.com/yushen100/dsh-purge-dsh03/ar
 桌面客户端也可以点按钮（`dsh://` 唤起）：
 
 <p align="center">
-  <a href="dsh://plugin/install?id=dsh-purge&name=dsh-purge&version=1.1.72&repo=yushen100%2Fdsh-purge-dsh03&permissions=%E7%B3%BB%E7%BB%9F%E6%8F%90%E7%A4%BA%E8%AF%8D%E6%B3%A8%E5%85%A5%2C%E6%9C%AC%E6%9C%BA%E8%A1%A5%E4%B8%81%2C%E8%AE%BE%E7%BD%AE%E9%A1%B5&downloadUrl=https%3A%2F%2Fgithub.com%2Fyushen100%2Fdsh-purge-dsh03%2Farchive%2Frefs%2Fheads%2Fmain.tar.gz"><strong>唤起客户端一键安装</strong></a>
+  <a href="dsh://plugin/install?id=dsh-purge&name=dsh-purge&version=1.1.73&repo=yushen100%2Fdsh-purge-dsh03&permissions=%E7%B3%BB%E7%BB%9F%E6%8F%90%E7%A4%BA%E8%AF%8D%E6%B3%A8%E5%85%A5%2C%E6%9C%AC%E6%9C%BA%E8%A1%A5%E4%B8%81%2C%E8%AE%BE%E7%BD%AE%E9%A1%B5&downloadUrl=https%3A%2F%2Fgithub.com%2Fyushen100%2Fdsh-purge-dsh03%2Farchive%2Frefs%2Fheads%2Fmain.tar.gz"><strong>唤起客户端一键安装</strong></a>
 </p>
 
 ### 装完都要做这三步

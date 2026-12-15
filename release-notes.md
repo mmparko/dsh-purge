@@ -1,3 +1,19 @@
+# 1.1.73
+
+## 中文
+
+- 版本 **1.1.73**：补齐 Magpie 等自定义 OpenAI 兼容代理（`dsh-llm-pi-ai`）的系统提示兜底。
+- #87/#88 挂全文兜底新增 `dsh-llm-pi-ai/lib/index.js` 的 `splitSystemPrompt` 适配，与 `dsh-llm-deepseek` 一样用 LF 严格比对头尾；此前只在 `dsh-llm-deepseek` 生效。
+- #57 代理 `developer` role 白名单继续覆盖 `@earendil-works/pi-ai` 的 `openai-completions` / `openai-responses` 通路，Magpie 本地回环地址会回退 `system`。
+- 其余补丁与模型提供商无关，Magpie 路由不影响插件启动、梁神模式和常规补丁应用。
+
+## English
+
+- **1.1.73**: fills the hung-prompt fallback for custom OpenAI-compatible gateways such as Magpie (`dsh-llm-pi-ai`).
+- #87/#88 now also patch `splitSystemPrompt` in `dsh-llm-pi-ai/lib/index.js`, using the same strict LF head/tail needle check as `dsh-llm-deepseek`; previously only `dsh-llm-deepseek` was covered.
+- #57's `developer` role allowlist already covers the `@earendil-works/pi-ai` `openai-completions` / `openai-responses` paths; Magpie's loopback address falls back to `system`.
+- All other patches are provider-independent; the Magpie route does not affect plugin startup, LiangShen mode, or ordinary patch application.
+
 # 1.1.72
 
 ## 中文
