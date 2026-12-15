@@ -105,6 +105,13 @@ Harness 不只是把问题交给模型。它还会在运行时改提示词、审
 
 ---
 
+## 贡献者
+
+- **YuJunZhiXue**：原作者 / 上游项目 [YuJunZhiXue/dsh-purge](https://github.com/YuJunZhiXue/dsh-purge)
+- **yushen100**：社区镜像、DSH 0.3.0-rc.2 适配（1.1.72）与独立仓库维护 [yushen100/dsh-purge-dsh03](https://github.com/yushen100/dsh-purge-dsh03)
+
+---
+
 ## 违规商用公示
 
 抖音直播账号 **「老张的ai」**（直播间显示 **「老张AI讲堂」**）把本仓库当收费货卖：直播间问价、当场收钱，不署名，也不守上面的非盈利条款。作者人就在场，对方照收。

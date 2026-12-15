@@ -91,5 +91,15 @@
   "engines": {
     "node": ">=18"
   },
-  "dshTarget": "0.3.0-rc.2"
+  "dshTarget": "0.3.0-rc.2",
+  "contributors": [
+    {
+      "name": "YuJunZhiXue",
+      "url": "https://github.com/YuJunZhiXue/dsh-purge"
+    },
+    {
+      "name": "yushen100",
+      "url": "https://github.com/yushen100/dsh-purge-dsh03"
+    }
+  ]
 }

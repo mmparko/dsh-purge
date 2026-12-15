@@ -101,6 +101,13 @@ Using them without attribution, hiding the source, or passing them off as your o
 
 ---
 
+## Contributors
+
+- **YuJunZhiXue** — original author / upstream project: [YuJunZhiXue/dsh-purge](https://github.com/YuJunZhiXue/dsh-purge)
+- **yushen100** — community mirror, DSH 0.3.0-rc.2 adaptation (1.1.72), and standalone repository maintenance: [yushen100/dsh-purge-dsh03](https://github.com/yushen100/dsh-purge-dsh03)
+
+---
+
 ## Unauthorized commercial use
 
 Douyin live account **「老张的ai」** (room name **「老张AI讲堂」**) is selling this repository: taking fees in the live room, no attribution, and ignoring the non-profit rule above. The author was in the room. They still charged.
