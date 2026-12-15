@@ -219,7 +219,7 @@ Web controls affect Web only; desktop controls affect the desktop app only. Do n
 
 - **dsh-purge** sits beside the session title, with **Apply** on its Clean page.
 - `/purge status` in chat prints `DSH_HOME` and the patch list — the path should be the home you actually run.
-- Optional packages that are not installed (liangshen) show as skipped and do not block Apply.
+- The liangshen plugin (`@linxin666/dsh-liangshen`) is bundled as a dependency and activated automatically; if its files are unavailable, its optional patches are just skipped and do not block Apply.
 
 ### Hand this to an assistant
 

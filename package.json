@@ -101,5 +101,8 @@
       "name": "yushen100",
       "url": "https://github.com/yushen100/dsh-purge-dsh03"
     }
-  ]
+  ],
+  "dependencies": {
+    "@linxin666/dsh-liangshen": "0.4.26"
+  }
 }
